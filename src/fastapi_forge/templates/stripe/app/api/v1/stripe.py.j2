@@ -1,0 +1,64 @@
+"""Stripe billing endpoints."""
+
+from fastapi import APIRouter, Depends, Header, Request, status
+from fastapi.responses import JSONResponse
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.database import get_db
+from app.dependencies import get_current_user
+from app.models.user import User
+from app.schemas.stripe import (
+    CheckoutSessionRequest,
+    CheckoutSessionResponse,
+    PortalSessionResponse,
+)
+from app.services.stripe import StripeService
+
+router = APIRouter()
+
+
+@router.post(
+    "/checkout",
+    response_model=CheckoutSessionResponse,
+)
+async def create_checkout_session(
+    data: CheckoutSessionRequest,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> CheckoutSessionResponse:
+    """Create a Stripe checkout session for subscription."""
+    service = StripeService(db)
+    url = await service.create_checkout_session(
+        current_user, data.price_id
+    )
+    return CheckoutSessionResponse(checkout_url=url)
+
+
+@router.post(
+    "/portal",
+    response_model=PortalSessionResponse,
+)
+async def create_portal_session(
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> PortalSessionResponse:
+    """Create a Stripe customer portal session."""
+    service = StripeService(db)
+    url = await service.create_portal_session(current_user)
+    return PortalSessionResponse(portal_url=url)
+
+
+@router.post("/webhook")
+async def stripe_webhook(
+    request: Request,
+    stripe_signature: str = Header(..., alias="stripe-signature"),
+    db: AsyncSession = Depends(get_db),
+) -> JSONResponse:
+    """Handle incoming Stripe webhook events."""
+    payload = await request.body()
+    service = StripeService(db)
+    await service.handle_webhook_event(payload, stripe_signature)
+    return JSONResponse(
+        status_code=status.HTTP_200_OK,
+        content={"status": "ok"},
+    )

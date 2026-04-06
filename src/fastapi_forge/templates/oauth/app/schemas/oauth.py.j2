@@ -1,0 +1,16 @@
+"""OAuth-related Pydantic schemas."""
+
+from pydantic import BaseModel
+
+
+class OAuthRedirect(BaseModel):
+    """OAuth authorization URL response."""
+
+    authorization_url: str
+
+
+class OAuthCallback(BaseModel):
+    """OAuth callback query parameters."""
+
+    code: str
+    state: str | None = None

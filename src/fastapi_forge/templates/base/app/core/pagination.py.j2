@@ -1,0 +1,48 @@
+"""Pagination utilities."""
+
+from dataclasses import dataclass
+
+from fastapi import Query
+from sqlalchemy import Select, func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.schemas.common import PaginatedResponse
+
+
+@dataclass
+class PaginationParams:
+    """Query parameters for pagination."""
+
+    page: int = Query(default=1, ge=1, description="Page number")
+    per_page: int = Query(default=20, ge=1, le=100, description="Items per page")
+
+    @property
+    def offset(self) -> int:
+        return (self.page - 1) * self.per_page
+
+
+async def paginate(
+    db: AsyncSession,
+    query: Select,  # type: ignore[type-arg]
+    params: PaginationParams,
+) -> PaginatedResponse:  # type: ignore[type-arg]
+    """Execute a paginated query and return a PaginatedResponse."""
+    # Count total
+    count_query = select(func.count()).select_from(query.subquery())
+    total_result = await db.execute(count_query)
+    total = total_result.scalar_one()
+
+    # Fetch page
+    paginated_query = query.offset(params.offset).limit(params.per_page)
+    result = await db.execute(paginated_query)
+    items = list(result.scalars().all())
+
+    pages = (total + params.per_page - 1) // params.per_page
+
+    return PaginatedResponse(
+        items=items,
+        total=total,
+        page=params.page,
+        per_page=params.per_page,
+        pages=pages,
+    )

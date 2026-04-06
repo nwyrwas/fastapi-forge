@@ -1,0 +1,32 @@
+"""Stripe-related Pydantic schemas."""
+
+from pydantic import BaseModel
+
+
+class CheckoutSessionRequest(BaseModel):
+    """Request to create a Stripe checkout session."""
+
+    price_id: str | None = None
+
+
+class CheckoutSessionResponse(BaseModel):
+    """Stripe checkout session URL response."""
+
+    checkout_url: str
+
+
+class PortalSessionResponse(BaseModel):
+    """Stripe customer portal URL response."""
+
+    portal_url: str
+
+
+class SubscriptionRead(BaseModel):
+    """Schema for reading subscription data."""
+
+    id: int
+    stripe_subscription_id: str
+    stripe_price_id: str
+    status: str
+
+    model_config = {"from_attributes": True}

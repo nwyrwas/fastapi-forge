@@ -1,0 +1,166 @@
+"""Stripe billing service — checkout, portal, webhooks."""
+
+import logging
+
+import stripe
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.config import settings
+from app.models.customer import Customer
+from app.models.subscription import Subscription
+from app.models.user import User
+
+logger = logging.getLogger(__name__)
+
+stripe.api_key = settings.stripe_secret_key
+
+
+class StripeService:
+    """Handles Stripe billing operations."""
+
+    def __init__(self, db: AsyncSession) -> None:
+        self.db = db
+
+    async def get_or_create_customer(self, user: User) -> Customer:
+        """Get or create a Stripe customer for a user."""
+        result = await self.db.execute(
+            select(Customer).where(Customer.user_id == user.id)
+        )
+        customer = result.scalar_one_or_none()
+
+        if customer:
+            return customer
+
+        # Create customer in Stripe
+        stripe_customer = stripe.Customer.create(
+            email=user.email,
+            name=user.full_name,
+            metadata={"user_id": str(user.id)},
+        )
+
+        customer = Customer(
+            user_id=user.id,
+            stripe_customer_id=stripe_customer.id,
+        )
+        self.db.add(customer)
+        await self.db.flush()
+        await self.db.refresh(customer)
+        return customer
+
+    async def create_checkout_session(
+        self,
+        user: User,
+        price_id: str | None = None,
+    ) -> str:
+        """Create a Stripe Checkout session and return the URL."""
+        customer = await self.get_or_create_customer(user)
+
+        session = stripe.checkout.Session.create(
+            customer=customer.stripe_customer_id,
+            payment_method_types=["card"],
+            line_items=[
+                {
+                    "price": price_id or settings.stripe_price_id,
+                    "quantity": 1,
+                }
+            ],
+            mode="subscription",
+            success_url=f"{settings.frontend_url}/billing/success",
+            cancel_url=f"{settings.frontend_url}/billing/cancel",
+        )
+
+        return session.url or ""
+
+    async def create_portal_session(self, user: User) -> str:
+        """Create a Stripe Customer Portal session."""
+        customer = await self.get_or_create_customer(user)
+
+        session = stripe.billing_portal.Session.create(
+            customer=customer.stripe_customer_id,
+            return_url=f"{settings.frontend_url}/billing",
+        )
+
+        return session.url
+
+    async def handle_webhook_event(
+        self, payload: bytes, sig_header: str
+    ) -> None:
+        """Process a Stripe webhook event with signature verification."""
+        event = stripe.Webhook.construct_event(
+            payload, sig_header, settings.stripe_webhook_secret
+        )
+
+        event_type = event["type"]
+        data = event["data"]["object"]
+
+        if event_type == "customer.subscription.created":
+            await self._handle_subscription_created(data)
+        elif event_type == "customer.subscription.updated":
+            await self._handle_subscription_updated(data)
+        elif event_type == "customer.subscription.deleted":
+            await self._handle_subscription_deleted(data)
+        else:
+            logger.info("Unhandled Stripe event type: %s", event_type)
+
+    async def _handle_subscription_created(
+        self, data: dict  # type: ignore[type-arg]
+    ) -> None:
+        """Handle a new subscription creation."""
+        customer = await self._get_customer_by_stripe_id(
+            data["customer"]
+        )
+        if not customer:
+            logger.warning(
+                "Customer not found for Stripe ID: %s",
+                data["customer"],
+            )
+            return
+
+        subscription = Subscription(
+            customer_id=customer.id,
+            stripe_subscription_id=data["id"],
+            stripe_price_id=data["items"]["data"][0]["price"]["id"],
+            status=data["status"],
+        )
+        self.db.add(subscription)
+        await self.db.flush()
+
+    async def _handle_subscription_updated(
+        self, data: dict  # type: ignore[type-arg]
+    ) -> None:
+        """Handle subscription status updates."""
+        result = await self.db.execute(
+            select(Subscription).where(
+                Subscription.stripe_subscription_id == data["id"]
+            )
+        )
+        subscription = result.scalar_one_or_none()
+        if subscription:
+            subscription.status = data["status"]
+            await self.db.flush()
+
+    async def _handle_subscription_deleted(
+        self, data: dict  # type: ignore[type-arg]
+    ) -> None:
+        """Handle subscription cancellation."""
+        result = await self.db.execute(
+            select(Subscription).where(
+                Subscription.stripe_subscription_id == data["id"]
+            )
+        )
+        subscription = result.scalar_one_or_none()
+        if subscription:
+            subscription.status = "canceled"
+            await self.db.flush()
+
+    async def _get_customer_by_stripe_id(
+        self, stripe_customer_id: str
+    ) -> Customer | None:
+        """Look up a local customer by Stripe customer ID."""
+        result = await self.db.execute(
+            select(Customer).where(
+                Customer.stripe_customer_id == stripe_customer_id
+            )
+        )
+        return result.scalar_one_or_none()

@@ -1,0 +1,13 @@
+"""Email service tests."""
+
+from pathlib import Path
+
+
+def test_email_templates_exist() -> None:
+    """Verify all email templates are present on disk."""
+    template_dir = (
+        Path(__file__).parent.parent / "app" / "email_templates"
+    )
+    assert (template_dir / "welcome.html").exists()
+    assert (template_dir / "password_reset.html").exists()
+    assert (template_dir / "email_verification.html").exists()

@@ -1,0 +1,123 @@
+"""Google OAuth service — handles the full OAuth flow."""
+
+import secrets
+
+from authlib.integrations.httpx_client import AsyncOAuth2Client
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.config import settings
+from app.core.security import create_access_token
+from app.exceptions import UnauthorizedError
+from app.models.user import User
+from app.schemas.user import TokenPair
+from app.services.user import UserService
+
+GOOGLE_AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
+GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token"
+GOOGLE_USERINFO_URL = "https://www.googleapis.com/oauth2/v3/userinfo"
+
+# In-memory state store for CSRF protection.
+# For production with multiple workers, use Redis or a database.
+_oauth_states: set[str] = set()
+
+
+class OAuthService:
+    """Handles Google OAuth authentication."""
+
+    def __init__(self, db: AsyncSession) -> None:
+        self.db = db
+        self.user_service = UserService(db)
+
+    def get_authorization_url(self) -> tuple[str, str]:
+        """Generate the Google OAuth authorization URL with CSRF state."""
+        state = secrets.token_urlsafe(32)
+        _oauth_states.add(state)
+
+        client = AsyncOAuth2Client(
+            client_id=settings.google_client_id,
+            redirect_uri=settings.google_redirect_uri,
+            scope="openid email profile",
+        )
+        url, _ = client.create_authorization_url(
+            GOOGLE_AUTH_URL, state=state
+        )
+        return url, state
+
+    async def handle_callback(
+        self, code: str, state: str | None
+    ) -> TokenPair:
+        """Exchange authorization code for tokens and create/get user."""
+        # Verify CSRF state
+        if state is None or state not in _oauth_states:
+            raise UnauthorizedError("Invalid OAuth state parameter")
+        _oauth_states.discard(state)
+
+        client = AsyncOAuth2Client(
+            client_id=settings.google_client_id,
+            client_secret=settings.google_client_secret,
+            redirect_uri=settings.google_redirect_uri,
+        )
+
+        # Exchange code for Google tokens
+        token = await client.fetch_token(
+            GOOGLE_TOKEN_URL,
+            code=code,
+        )
+
+        # Fetch user info from Google
+        client.token = token
+        resp = await client.get(GOOGLE_USERINFO_URL)
+        resp.raise_for_status()
+        userinfo = resp.json()
+
+        google_id = userinfo["sub"]
+        email = userinfo["email"]
+        full_name = userinfo.get("name", "")
+
+        # Find or create user
+        user = await self._get_or_create_user(
+            google_id=google_id,
+            email=email,
+            full_name=full_name,
+        )
+
+        return TokenPair(
+            access_token=create_access_token(user.id),
+        )
+
+    async def _get_or_create_user(
+        self,
+        *,
+        google_id: str,
+        email: str,
+        full_name: str,
+    ) -> User:
+        """Find existing user by Google ID or email, or create new one."""
+        from sqlalchemy import select
+
+        # Check by Google ID first
+        result = await self.db.execute(
+            select(User).where(User.google_id == google_id)
+        )
+        user = result.scalar_one_or_none()
+        if user:
+            return user
+
+        # Check by email (user might have registered with password)
+        user = await self.user_service.get_by_email(email)
+        if user:
+            user.google_id = google_id
+            await self.db.flush()
+            return user
+
+        # Create new user
+        user = User(
+            email=email,
+            full_name=full_name,
+            google_id=google_id,
+            hashed_password=None,
+        )
+        self.db.add(user)
+        await self.db.flush()
+        await self.db.refresh(user)
+        return user

@@ -1,0 +1,69 @@
+"""User endpoint tests."""
+
+import pytest
+from httpx import AsyncClient
+
+
+async def _get_auth_headers(client: AsyncClient) -> dict[str, str]:
+    """Helper: register a user and return auth headers."""
+    await client.post(
+        "/api/v1/auth/register",
+        json={
+            "email": "authed@example.com",
+            "password": "securepassword123",
+            "full_name": "Auth User",
+        },
+    )
+    response = await client.post(
+        "/api/v1/auth/login",
+        json={
+            "email": "authed@example.com",
+            "password": "securepassword123",
+        },
+    )
+    token = response.json()["access_token"]
+    return {"Authorization": f"Bearer {token}"}
+
+
+@pytest.mark.asyncio
+async def test_get_me(client: AsyncClient) -> None:
+    """GET /api/v1/users/me returns the current user."""
+    headers = await _get_auth_headers(client)
+    response = await client.get("/api/v1/users/me", headers=headers)
+    assert response.status_code == 200
+    data = response.json()
+    assert data["email"] == "authed@example.com"
+    assert data["full_name"] == "Auth User"
+
+
+@pytest.mark.asyncio
+async def test_get_me_unauthorized(client: AsyncClient) -> None:
+    """GET /api/v1/users/me without token returns 403."""
+    response = await client.get("/api/v1/users/me")
+    assert response.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_update_me(client: AsyncClient) -> None:
+    """PATCH /api/v1/users/me updates the profile."""
+    headers = await _get_auth_headers(client)
+    response = await client.patch(
+        "/api/v1/users/me",
+        json={"full_name": "Updated Name"},
+        headers=headers,
+    )
+    assert response.status_code == 200
+    assert response.json()["full_name"] == "Updated Name"
+
+
+@pytest.mark.asyncio
+async def test_list_users(client: AsyncClient) -> None:
+    """GET /api/v1/users returns paginated users."""
+    headers = await _get_auth_headers(client)
+    response = await client.get("/api/v1/users", headers=headers)
+    assert response.status_code == 200
+    data = response.json()
+    assert "items" in data
+    assert "total" in data
+    assert "page" in data
+    assert data["total"] >= 1

@@ -1,0 +1,49 @@
+# {{ project_name }} Environment Configuration
+# Copy this file to .env and fill in your values.
+
+# --- Application (REQUIRED: SECRET_KEY) ---
+APP_NAME="{{ project_name }}"
+DEBUG=false
+SECRET_KEY=change-me-generate-with-openssl-rand-hex-32
+ALLOWED_ORIGINS=["http://localhost:3000"]
+FRONTEND_URL=http://localhost:3000
+
+# --- Database ---
+{% if db == "postgres" %}
+DATABASE_URL=postgresql+asyncpg://postgres:postgres@localhost:5432/{{ package_name }}
+{% else %}
+DATABASE_URL=sqlite+aiosqlite:///./{{ package_name }}.db
+{% endif %}
+
+# --- JWT (REQUIRED: both keys must be set) ---
+JWT_SECRET_KEY=change-me-generate-with-openssl-rand-hex-32
+JWT_REFRESH_SECRET_KEY=change-me-generate-with-openssl-rand-hex-32
+JWT_ACCESS_TOKEN_EXPIRE_MINUTES=15
+JWT_REFRESH_TOKEN_EXPIRE_DAYS=7
+
+{% if has_docker and db == "postgres" %}
+# --- Docker Postgres ---
+POSTGRES_USER=postgres
+POSTGRES_PASSWORD=change-me-use-a-strong-password
+
+{% endif %}
+{% if has_google_oauth %}
+# --- Google OAuth ---
+GOOGLE_CLIENT_ID=your-google-client-id
+GOOGLE_CLIENT_SECRET=your-google-client-secret
+GOOGLE_REDIRECT_URI=http://localhost:8000/api/v1/oauth/google/callback
+
+{% endif %}
+{% if has_stripe %}
+# --- Stripe ---
+STRIPE_SECRET_KEY=sk_test_your-stripe-secret-key
+STRIPE_WEBHOOK_SECRET=whsec_your-webhook-secret
+STRIPE_PRICE_ID=price_your-default-price-id
+
+{% endif %}
+{% if has_resend %}
+# --- Resend Email ---
+RESEND_API_KEY=re_your-resend-api-key
+FROM_EMAIL=noreply@yourdomain.com
+
+{% endif %}

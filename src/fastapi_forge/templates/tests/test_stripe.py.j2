@@ -1,0 +1,51 @@
+"""Stripe endpoint tests."""
+
+import pytest
+from httpx import AsyncClient
+
+
+async def _get_auth_headers(client: AsyncClient) -> dict[str, str]:
+    """Helper: register and login to get auth headers."""
+    await client.post(
+        "/api/v1/auth/register",
+        json={
+            "email": "stripe@example.com",
+            "password": "securepassword123",
+        },
+    )
+    response = await client.post(
+        "/api/v1/auth/login",
+        json={
+            "email": "stripe@example.com",
+            "password": "securepassword123",
+        },
+    )
+    token = response.json()["access_token"]
+    return {"Authorization": f"Bearer {token}"}
+
+
+@pytest.mark.asyncio
+async def test_checkout_unauthorized(client: AsyncClient) -> None:
+    """POST /api/v1/stripe/checkout without auth returns 403."""
+    response = await client.post(
+        "/api/v1/stripe/checkout",
+        json={},
+    )
+    assert response.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_portal_unauthorized(client: AsyncClient) -> None:
+    """POST /api/v1/stripe/portal without auth returns 403."""
+    response = await client.post("/api/v1/stripe/portal")
+    assert response.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_webhook_missing_signature(client: AsyncClient) -> None:
+    """POST /api/v1/stripe/webhook without signature returns 422."""
+    response = await client.post(
+        "/api/v1/stripe/webhook",
+        content=b"{}",
+    )
+    assert response.status_code == 422

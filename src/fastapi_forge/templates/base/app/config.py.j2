@@ -1,0 +1,56 @@
+"""Application configuration via environment variables."""
+
+from pydantic_settings import BaseSettings
+
+
+class Settings(BaseSettings):
+    """Application settings loaded from environment variables.
+
+    All secrets MUST be set via .env file or environment variables.
+    The app will fail to start if required secrets are missing.
+    """
+
+    # Application
+    app_name: str = "{{ project_name }}"
+    debug: bool = False
+    secret_key: str  # Required — no default
+    allowed_origins: list[str] = ["http://localhost:3000"]
+    frontend_url: str = "http://localhost:3000"
+
+    # Database
+{% if db == "postgres" %}
+    database_url: str = "postgresql+asyncpg://postgres:postgres@localhost:5432/{{ package_name }}"
+{% else %}
+    database_url: str = "sqlite+aiosqlite:///./{{ package_name }}.db"
+{% endif %}
+
+    # JWT — no defaults, must be set in .env
+    jwt_secret_key: str
+    jwt_refresh_secret_key: str
+    jwt_access_token_expire_minutes: int = 15
+    jwt_refresh_token_expire_days: int = 7
+
+{% if has_google_oauth %}
+    # Google OAuth
+    google_client_id: str = ""
+    google_client_secret: str = ""
+    google_redirect_uri: str = "http://localhost:8000/api/v1/oauth/google/callback"
+
+{% endif %}
+{% if has_stripe %}
+    # Stripe
+    stripe_secret_key: str = ""
+    stripe_webhook_secret: str = ""
+    stripe_price_id: str = ""
+
+{% endif %}
+{% if has_resend %}
+    # Resend Email
+    resend_api_key: str = ""
+    from_email: str = "noreply@yourdomain.com"
+
+{% endif %}
+    model_config = {"env_file": ".env", "case_sensitive": False}
+
+
+settings = Settings()

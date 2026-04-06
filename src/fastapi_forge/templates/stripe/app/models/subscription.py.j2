@@ -1,0 +1,29 @@
+"""Stripe Subscription model."""
+
+from sqlalchemy import ForeignKey, String
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.models.base import Base
+
+
+class Subscription(Base):
+    """Tracks Stripe subscriptions for customers."""
+
+    __tablename__ = "subscriptions"
+
+    customer_id: Mapped[int] = mapped_column(
+        ForeignKey("customers.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    stripe_subscription_id: Mapped[str] = mapped_column(
+        String(255), unique=True, nullable=False, index=True
+    )
+    stripe_price_id: Mapped[str] = mapped_column(
+        String(255), nullable=False
+    )
+    status: Mapped[str] = mapped_column(
+        String(50), nullable=False, default="incomplete"
+    )
+
+    customer = relationship("Customer", backref="subscriptions")

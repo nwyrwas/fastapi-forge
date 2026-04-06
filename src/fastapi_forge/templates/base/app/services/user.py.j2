@@ -1,0 +1,42 @@
+"""User service — CRUD operations on user accounts."""
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.models.user import User
+from app.schemas.user import UserUpdate
+
+
+class UserService:
+    """Handles user data operations."""
+
+    def __init__(self, db: AsyncSession) -> None:
+        self.db = db
+
+    async def get_by_id(self, user_id: int) -> User | None:
+        """Fetch a user by primary key."""
+        result = await self.db.execute(
+            select(User).where(User.id == user_id)
+        )
+        return result.scalar_one_or_none()
+
+    async def get_by_email(self, email: str) -> User | None:
+        """Fetch a user by email address."""
+        result = await self.db.execute(
+            select(User).where(User.email == email)
+        )
+        return result.scalar_one_or_none()
+
+    async def update(self, user: User, data: UserUpdate) -> User:
+        """Update user profile fields."""
+        update_data = data.model_dump(exclude_unset=True)
+        for field, value in update_data.items():
+            setattr(user, field, value)
+
+        await self.db.flush()
+        await self.db.refresh(user)
+        return user
+
+    async def list_users(self) -> select:  # type: ignore[type-arg]
+        """Return a select query for all active users."""
+        return select(User).where(User.is_active.is_(True))

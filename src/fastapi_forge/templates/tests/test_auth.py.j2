@@ -1,0 +1,119 @@
+"""Authentication endpoint tests."""
+
+import pytest
+from httpx import AsyncClient
+
+
+@pytest.mark.asyncio
+async def test_register_success(client: AsyncClient) -> None:
+    """POST /api/v1/auth/register creates a new user."""
+    response = await client.post(
+        "/api/v1/auth/register",
+        json={
+            "email": "test@example.com",
+            "password": "securepassword123",
+            "full_name": "Test User",
+        },
+    )
+    assert response.status_code == 201
+    data = response.json()
+    assert data["email"] == "test@example.com"
+    assert data["full_name"] == "Test User"
+    assert "id" in data
+
+
+@pytest.mark.asyncio
+async def test_register_duplicate_email(client: AsyncClient) -> None:
+    """POST /api/v1/auth/register rejects duplicate emails."""
+    payload = {
+        "email": "dup@example.com",
+        "password": "securepassword123",
+        "full_name": "First User",
+    }
+    await client.post("/api/v1/auth/register", json=payload)
+    response = await client.post("/api/v1/auth/register", json=payload)
+    assert response.status_code == 409
+
+
+@pytest.mark.asyncio
+async def test_register_invalid_email(client: AsyncClient) -> None:
+    """POST /api/v1/auth/register rejects invalid email."""
+    response = await client.post(
+        "/api/v1/auth/register",
+        json={
+            "email": "not-an-email",
+            "password": "securepassword123",
+        },
+    )
+    assert response.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_register_short_password(client: AsyncClient) -> None:
+    """POST /api/v1/auth/register rejects short passwords."""
+    response = await client.post(
+        "/api/v1/auth/register",
+        json={
+            "email": "short@example.com",
+            "password": "short",
+        },
+    )
+    assert response.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_login_success(client: AsyncClient) -> None:
+    """POST /api/v1/auth/login returns tokens."""
+    # Register first
+    await client.post(
+        "/api/v1/auth/register",
+        json={
+            "email": "login@example.com",
+            "password": "securepassword123",
+        },
+    )
+    # Login
+    response = await client.post(
+        "/api/v1/auth/login",
+        json={
+            "email": "login@example.com",
+            "password": "securepassword123",
+        },
+    )
+    assert response.status_code == 200
+    data = response.json()
+    assert "access_token" in data
+    assert data["token_type"] == "bearer"
+
+
+@pytest.mark.asyncio
+async def test_login_wrong_password(client: AsyncClient) -> None:
+    """POST /api/v1/auth/login rejects wrong password."""
+    await client.post(
+        "/api/v1/auth/register",
+        json={
+            "email": "wrong@example.com",
+            "password": "securepassword123",
+        },
+    )
+    response = await client.post(
+        "/api/v1/auth/login",
+        json={
+            "email": "wrong@example.com",
+            "password": "wrongpassword",
+        },
+    )
+    assert response.status_code == 401
+
+
+@pytest.mark.asyncio
+async def test_login_nonexistent_user(client: AsyncClient) -> None:
+    """POST /api/v1/auth/login rejects unknown email."""
+    response = await client.post(
+        "/api/v1/auth/login",
+        json={
+            "email": "nobody@example.com",
+            "password": "securepassword123",
+        },
+    )
+    assert response.status_code == 401

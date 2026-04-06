@@ -1,0 +1,39 @@
+"""Google OAuth endpoints."""
+
+from fastapi import APIRouter, Depends, Query, Request
+from slowapi import Limiter
+from slowapi.util import get_remote_address
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.database import get_db
+from app.schemas.oauth import OAuthRedirect
+from app.schemas.user import TokenPair
+from app.services.oauth import OAuthService
+
+router = APIRouter()
+limiter = Limiter(key_func=get_remote_address)
+
+
+@router.get("/google", response_model=OAuthRedirect)
+@limiter.limit("10/minute")
+async def google_oauth_redirect(
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+) -> OAuthRedirect:
+    """Get the Google OAuth authorization URL."""
+    service = OAuthService(db)
+    url, _state = service.get_authorization_url()
+    return OAuthRedirect(authorization_url=url)
+
+
+@router.get("/google/callback", response_model=TokenPair)
+@limiter.limit("10/minute")
+async def google_oauth_callback(
+    request: Request,
+    code: str = Query(..., description="Authorization code from Google"),
+    state: str | None = Query(None, description="CSRF state parameter"),
+    db: AsyncSession = Depends(get_db),
+) -> TokenPair:
+    """Handle the Google OAuth callback and return JWT tokens."""
+    service = OAuthService(db)
+    return await service.handle_callback(code, state)

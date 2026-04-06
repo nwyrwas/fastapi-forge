@@ -1,0 +1,78 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "fastapi-forge"
+version = "0.1.0"
+description = "CLI tool that scaffolds production-ready FastAPI projects"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.11"
+authors = [
+    { name = "Builds by Nick" },
+]
+keywords = ["fastapi", "cli", "scaffold", "project-generator"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: Console",
+    "Framework :: FastAPI",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Software Development :: Code Generators",
+    "Typing :: Typed",
+]
+dependencies = [
+    "typer>=0.12,<1.0",
+    "questionary>=2.0,<3.0",
+    "jinja2>=3.1,<4.0",
+    "rich>=13.0,<14.0",
+    "pydantic>=2.0,<3.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0,<9.0",
+    "pytest-asyncio>=0.24,<1.0",
+    "ruff>=0.8,<1.0",
+    "mypy>=1.13,<2.0",
+]
+
+[project.scripts]
+fastapi-forge = "fastapi_forge.cli:app"
+
+[project.urls]
+Homepage = "https://github.com/nwyrwas/fastapi-forge"
+Repository = "https://github.com/nwyrwas/fastapi-forge.git"
+
+[tool.hatch.build]
+# Include all source files regardless of git tracking status
+include = ["src/fastapi_forge/**"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/fastapi_forge"]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 88
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "N", "UP", "B", "SIM", "TCH"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["TCH"]
+
+[tool.mypy]
+python_version = "3.11"
+strict = true
+warn_return_any = true
+warn_unused_configs = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"

@@ -1,0 +1,30 @@
+"""Shared Pydantic schemas."""
+
+from typing import Generic, TypeVar
+
+from pydantic import BaseModel, Field
+
+T = TypeVar("T")
+
+
+class ErrorResponse(BaseModel):
+    """Standard error response format."""
+
+    detail: str
+    code: str
+
+
+class MessageResponse(BaseModel):
+    """Simple message response."""
+
+    message: str
+
+
+class PaginatedResponse(BaseModel, Generic[T]):
+    """Paginated list response."""
+
+    items: list[T]
+    total: int = Field(ge=0)
+    page: int = Field(ge=1)
+    per_page: int = Field(ge=1)
+    pages: int = Field(ge=0)

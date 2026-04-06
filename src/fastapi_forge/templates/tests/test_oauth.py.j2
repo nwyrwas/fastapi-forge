@@ -1,0 +1,14 @@
+"""OAuth endpoint tests."""
+
+import pytest
+from httpx import AsyncClient
+
+
+@pytest.mark.asyncio
+async def test_google_oauth_redirect(client: AsyncClient) -> None:
+    """GET /api/v1/oauth/google returns an authorization URL."""
+    response = await client.get("/api/v1/oauth/google")
+    assert response.status_code == 200
+    data = response.json()
+    assert "authorization_url" in data
+    assert "accounts.google.com" in data["authorization_url"]
