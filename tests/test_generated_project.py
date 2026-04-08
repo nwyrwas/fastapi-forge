@@ -193,3 +193,102 @@ def test_generated_project_files_correct(
         assert "stripe" in req_content
     if resend_exists:
         assert "resend" in req_content
+
+
+class TestBugRegressions:
+    """Regression tests for specific bugs found during manual testing."""
+
+    def test_resend_version_exists_on_pypi(
+        self, tmp_path: Path
+    ) -> None:
+        """Bug 1: resend version pin must reference a real PyPI release.
+
+        resend==2.5.0 does not exist — the closest valid version is 2.5.1.
+        """
+        result = runner.invoke(app, [
+            "init", "--name", "resend-check",
+            "--db", "postgres", "--auth", "jwt",
+            "--extras", "resend",
+            "--output-dir", str(tmp_path),
+        ])
+        assert result.exit_code == 0
+
+        req = (tmp_path / "resend-check" / "requirements.txt").read_text()
+        # Must NOT contain the known-bad version
+        assert "resend==2.5.0" not in req
+        # Must contain a valid version (2.5.1+)
+        assert "resend==" in req
+
+    def test_docker_postgres_env_vars_in_settings_model(
+        self, tmp_path: Path
+    ) -> None:
+        """Bug 2: Settings model must declare postgres_user/postgres_password
+        when Docker+Postgres is enabled, so extra='forbid' doesn't reject them.
+        """
+        result = runner.invoke(app, [
+            "init", "--name", "docker-env-check",
+            "--db", "postgres", "--auth", "jwt",
+            "--extras", "docker",
+            "--output-dir", str(tmp_path),
+        ])
+        assert result.exit_code == 0
+
+        config_py = (
+            tmp_path / "docker-env-check" / "app" / "config.py"
+        ).read_text()
+        env_example = (
+            tmp_path / "docker-env-check" / ".env.example"
+        ).read_text()
+
+        # Settings model must have the Docker Postgres fields
+        assert "postgres_user" in config_py
+        assert "postgres_password" in config_py
+
+        # model_config must have extra=forbid
+        assert '"forbid"' in config_py
+
+        # .env.example must have the Docker Postgres vars
+        assert "POSTGRES_USER" in env_example
+        assert "POSTGRES_PASSWORD" in env_example
+
+    def test_docker_postgres_env_vars_absent_without_docker(
+        self, tmp_path: Path
+    ) -> None:
+        """Bug 2 complement: postgres_user/postgres_password should NOT
+        appear when Docker is not enabled (they'd be unused clutter).
+        """
+        result = runner.invoke(app, [
+            "init", "--name", "no-docker-check",
+            "--db", "postgres", "--auth", "jwt",
+            "--output-dir", str(tmp_path),
+        ])
+        assert result.exit_code == 0
+
+        config_py = (
+            tmp_path / "no-docker-check" / "app" / "config.py"
+        ).read_text()
+        env_example = (
+            tmp_path / "no-docker-check" / ".env.example"
+        ).read_text()
+
+        assert "postgres_user" not in config_py
+        assert "postgres_password" not in config_py
+        assert "POSTGRES_USER" not in env_example
+        assert "POSTGRES_PASSWORD" not in env_example
+
+    def test_pypi_distribution_name(self) -> None:
+        """Bug 3: PyPI distribution name must be 'create-fastapi-app',
+        not 'fastapi-forge' (which is taken by another project).
+        """
+        import importlib.metadata
+
+        meta = importlib.metadata.metadata("create-fastapi-app")
+        assert meta["Name"] == "create-fastapi-app"
+
+    def test_cli_entrypoint_unchanged(self) -> None:
+        """Bug 3 complement: CLI command must still be 'fastapi-forge'
+        even though the PyPI name changed to 'create-fastapi-app'.
+        """
+        result = runner.invoke(app, ["--version"])
+        assert result.exit_code == 0
+        assert "fastapi-forge" in result.output

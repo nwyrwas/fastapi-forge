@@ -29,7 +29,7 @@ Django has `django-admin startproject`. Next.js has `create-next-app`. Rails has
 FastAPI Forge generates a complete, production-ready FastAPI project with your chosen features — in seconds, not hours.
 
 ```bash
-pip install fastapi-forge
+pip install create-fastapi-app
 fastapi-forge init
 ```
 
