@@ -3,7 +3,7 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [project]
-name = "fastapi-forge"
+name = "create-fastapi-app"
 version = "0.1.0"
 description = "CLI tool that scaffolds production-ready FastAPI projects"
 readme = "README.md"

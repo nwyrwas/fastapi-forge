@@ -50,7 +50,13 @@ class Settings(BaseSettings):
     from_email: str = "noreply@yourdomain.com"
 
 {% endif %}
-    model_config = {"env_file": ".env", "case_sensitive": False}
+{% if has_docker and db == "postgres" %}
+    # Docker Postgres — read by both docker-compose and this app from .env
+    postgres_user: str = "postgres"
+    postgres_password: str = ""
+
+{% endif %}
+    model_config = {"env_file": ".env", "case_sensitive": False, "extra": "forbid"}
 
 
 settings = Settings()
